@@ -1,0 +1,996 @@
+// Amaranto · esquema de datos
+//
+// Convenciones que se aplican en todo el archivo:
+//
+//  · Identificadores UUID. Nunca enteros secuenciales: un id predecible en
+//    una URL es una invitación a recorrer los registros de otras personas.
+//  · Todo registro clínico conserva su procedencia (source, sourceId,
+//    verified, confidence, createdBy, reviewedBy).
+//  · Los campos marcados con `/// PHI cifrado` guardan el sobre AES-256-GCM
+//    producido por lib/security/crypto.ts, no el texto plano.
+//  · Borrado en cascada desde User: cuando alguien pide que se eliminen sus
+//    datos, se eliminan de verdad, sin registros huérfanos.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/* ==========================================================================
+   Identidad y acceso
+   ========================================================================== */
+
+enum UserRole {
+  PATIENT
+  PROFESSIONAL
+  ADMIN
+}
+
+model User {
+  id            String    @id @default(uuid()) @db.Uuid
+  email         String    @unique
+  emailVerified DateTime?
+  /// argon2id. Nulo si la cuenta solo usa passkeys.
+  passwordHash  String?
+  role          UserRole  @default(PATIENT)
+
+  /// Bloqueo progresivo ante intentos fallidos (capa 2).
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+  lastLoginAt         DateTime?
+
+  /// Invalida todas las sesiones emitidas antes de esta marca.
+  sessionsValidFrom DateTime @default(now())
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  patientProfile     PatientProfile?
+  sessions           Session[]
+  accounts           Account[]
+  passkeys           Passkey[]
+  auditLogs          AccessAuditLog[]
+  medicalObservation MedicalObservation[]
+
+  @@index([email])
+}
+
+model Session {
+  id           String   @id @default(uuid()) @db.Uuid
+  sessionToken String   @unique
+  userId       String   @db.Uuid
+  expires      DateTime
+  /// Seudonimizados: sirven para detectar robo de sesión sin registrar a la persona.
+  ipHash        String?
+  userAgentHash String?
+  createdAt     DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Account {
+  id                String  @id @default(uuid()) @db.Uuid
+  userId            String  @db.Uuid
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  /// Se guarda el hash, no el token. Un volcado de esta tabla no sirve para entrar.
+  tokenHash  String   @unique
+  expires    DateTime
+  purpose    String   @default("EMAIL_VERIFICATION")
+  createdAt  DateTime @default(now())
+
+  @@unique([identifier, tokenHash])
+}
+
+/// Credencial WebAuthn. Permite entrar con huella o Face ID.
+model Passkey {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @db.Uuid
+  credentialId   String   @unique
+  publicKey      Bytes
+  counter        BigInt   @default(0)
+  deviceType     String
+  backedUp       Boolean  @default(false)
+  transports     String[]
+  friendlyName   String?
+  lastUsedAt     DateTime?
+  createdAt      DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/* ==========================================================================
+   Perfil clínico
+   ========================================================================== */
+
+enum BloodType {
+  A_POS
+  A_NEG
+  B_POS
+  B_NEG
+  AB_POS
+  AB_NEG
+  O_POS
+  O_NEG
+  UNKNOWN
+}
+
+enum VerificationState {
+  UNVERIFIED
+  PATIENT_CONFIRMED
+  PROFESSIONAL_VERIFIED
+}
+
+enum RecordSource {
+  DOCUMENT_EXTRACTION
+  CONSULTATION_TRANSCRIPT
+  PATIENT_MANUAL
+  PROFESSIONAL_ENTRY
+  EMERGENCY_RESPONDER
+  SEED_DEMO
+}
+
+model PatientProfile {
+  id     String @id @default(uuid()) @db.Uuid
+  userId String @unique @db.Uuid
+
+  /// PHI cifrado
+  fullName String
+  /// PHI cifrado
+  birthDate     String
+  photoUrl      String?
+  language      String    @default("es")
+  nationality   String?
+  biologicalSex String?
+  bloodType     BloodType @default(UNKNOWN)
+  isPregnant    Boolean   @default(false)
+  /// PHI cifrado (array serializado)
+  criticalNotes String?
+
+  /// Se muestra en la vista pública para que el rescatista sepa si el dato está fresco.
+  lastReviewedAt DateTime @default(now())
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user                 User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  allergies            Allergy[]
+  conditions           MedicalCondition[]
+  medications          Medication[]
+  surgeries            Surgery[]
+  labResults           LabResult[]
+  familyHistory        FamilyMedicalHistory[]
+  emergencyContacts    EmergencyContact[]
+  insurance            InsuranceInformation?
+  documents            MedicalDocument[]
+  timelineEvents       MedicalTimelineEvent[]
+  consultationSessions ConsultationSession[]
+  safetyAlerts         MedicalSafetyAlert[]
+  emergencyTokens      EmergencyAccessToken[]
+  emergencySessions    EmergencySession[]
+  observations         MedicalObservation[]
+
+  @@index([userId])
+}
+
+enum AllergySeverity {
+  MILD
+  MODERATE
+  SEVERE
+  LIFE_THREATENING
+}
+
+model Allergy {
+  id        String @id @default(uuid()) @db.Uuid
+  patientId String @db.Uuid
+
+  /// PHI cifrado
+  substance String
+  /// Forma normalizada en claro: el motor de reglas necesita compararla.
+  /// No identifica a nadie por sí sola.
+  normalizedSubstance String
+  /// PHI cifrado
+  reaction    String?
+  severity    AllergySeverity
+  diagnosedAt DateTime?
+  /// PHI cifrado
+  notes String?
+
+  source     RecordSource
+  sourceId   String?
+  verified   VerificationState @default(UNVERIFIED)
+  confidence Float?
+  createdBy  String?
+  reviewedBy String?
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  patient PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId])
+  @@index([patientId, normalizedSubstance])
+}
+
+enum ConditionStatus {
+  ACTIVE
+  RESOLVED
+  IN_REMISSION
+  SUSPECTED
+}
+
+model MedicalCondition {
+  id        String @id @default(uuid()) @db.Uuid
+  patientId String @db.Uuid
+
+  /// PHI cifrado
+  name                 String
+  normalizedName       String
+  code                 String?
+  status               ConditionStatus @default(ACTIVE)
+  diagnosedAt          DateTime?
+  criticalForEmergency Boolean         @default(false)
+  /// PHI cifrado
+  notes String?
+
+  source     RecordSource
+  sourceId   String?
+  verified   VerificationState @default(UNVERIFIED)
+  confidence Float?
+  createdBy  String?
+  reviewedBy String?
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  patient PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId])
+  @@index([patientId, status])
+}
+
+enum MedicationStatus {
+  ACTIVE
+  SUSPENDED
+  COMPLETED
+  AS_NEEDED
+}
+
+model Medication {
+  id        String @id @default(uuid()) @db.Uuid
+  patientId String @db.Uuid
+
+  /// PHI cifrado
+  name             String
+  normalizedName   String
+  activeIngredient String?
+  /// PHI cifrado
+  dose String?
+  /// PHI cifrado
+  frequency String?
+  duration  String?
+  route     String?
+  status    MedicationStatus @default(ACTIVE)
+  startedAt DateTime?
+  stoppedAt DateTime?
+  /// PHI cifrado
+  prescribedBy String?
+  /// PHI cifrado
+  indication String?
+
+  source     RecordSource
+  sourceId   String?
+  verified   VerificationState @default(UNVERIFIED)
+  confidence Float?
+  createdBy  String?
+  reviewedBy String?
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  patient PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId])
+  @@index([patientId, status])
+  @@index([patientId, normalizedName])
+}
+
+model Surgery {
+  id        String @id @default(uuid()) @db.Uuid
+  patientId String @db.Uuid
+
+  /// PHI cifrado
+  name        String
+  performedAt DateTime?
+  /// PHI cifrado
+  hospital String?
+  /// PHI cifrado
+  surgeon String?
+  /// PHI cifrado
+  notes          String?
+  leavesImplant  Boolean @default(false)
+  implantDetails String?
+
+  source     RecordSource
+  sourceId   String?
+  verified   VerificationState @default(UNVERIFIED)
+  confidence Float?
+  createdBy  String?
+  reviewedBy String?
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  patient PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId])
+}
+
+enum LabResultStatus {
+  LOW
+  NORMAL
+  HIGH
+  CRITICAL_LOW
+  CRITICAL_HIGH
+  UNKNOWN
+}
+
+model LabResult {
+  id        String @id @default(uuid()) @db.Uuid
+  patientId String @db.Uuid
+
+  /// PHI cifrado
+  testName           String
+  normalizedTestName String
+  /// PHI cifrado
+  value          String?
+  numericValue   Float?
+  unit           String?
+  referenceRange String?
+  status         LabResultStatus @default(UNKNOWN)
+  measuredAt     DateTime?
+  /// PHI cifrado
+  laboratory String?
+
+  source     RecordSource
+  sourceId   String?
+  verified   VerificationState @default(UNVERIFIED)
+  confidence Float?
+  createdBy  String?
+  reviewedBy String?
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  patient PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId])
+  @@index([patientId, normalizedTestName])
+}
+
+model FamilyMedicalHistory {
+  id        String @id @default(uuid()) @db.Uuid
+  patientId String @db.Uuid
+
+  relation String
+  /// PHI cifrado
+  condition       String
+  ageAtDiagnosis  Int?
+  /// PHI cifrado
+  notes String?
+
+  source     RecordSource
+  verified   VerificationState @default(UNVERIFIED)
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  patient PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId])
+}
+
+model EmergencyContact {
+  id        String @id @default(uuid()) @db.Uuid
+  patientId String @db.Uuid
+
+  /// PHI cifrado
+  name     String
+  relation String
+  /// PHI cifrado
+  phone String
+  /// PHI cifrado
+  email    String?
+  priority Int     @default(1)
+  language String  @default("es")
+
+  canReceiveLocation      Boolean @default(true)
+  canReceiveAlerts        Boolean @default(true)
+  canViewBasicInfo        Boolean @default(false)
+  canCollaborateOnHistory Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  patient      PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  contactAlerts ContactAlert[]
+
+  @@index([patientId])
+  @@index([patientId, priority])
+}
+
+model InsuranceInformation {
+  id        String @id @default(uuid()) @db.Uuid
+  patientId String @unique @db.Uuid
+
+  provider String?
+  /// PHI cifrado
+  policyNumber      String?
+  preferredHospital String?
+  /// PHI cifrado
+  primaryPhysician String?
+  usualClinic      String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  patient PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+}
+
+/* ==========================================================================
+   Documentos
+   ========================================================================== */
+
+enum MedicalDocumentType {
+  PRESCRIPTION
+  LAB_RESULT
+  DIAGNOSIS
+  MEDICAL_REPORT
+  IMAGING_REPORT
+  VACCINATION
+  DISCHARGE_SUMMARY
+  MEDICAL_ORDER
+  CERTIFICATE
+  HANDWRITTEN_NOTE
+  UNKNOWN
+}
+
+enum DocumentProcessingStatus {
+  PENDING
+  UPLOADING
+  EXTRACTING_TEXT
+  ANALYZING
+  AWAITING_REVIEW
+  CONFIRMED
+  FAILED
+}
+
+model MedicalDocument {
+  id        String @id @default(uuid()) @db.Uuid
+  patientId String @db.Uuid
+
+  /// PHI cifrado
+  fileName  String
+  mimeType  String
+  sizeBytes Int
+  /// Clave del blob. El contenido está cifrado antes de subirse.
+  storageKey   String?
+  documentType MedicalDocumentType      @default(UNKNOWN)
+  status       DocumentProcessingStatus @default(PENDING)
+  failureReason String?
+
+  uploadedAt DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  patient  PatientProfile           @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  analysis MedicalDocumentAnalysis?
+
+  @@index([patientId])
+  @@index([patientId, status])
+}
+
+model MedicalDocumentAnalysis {
+  id         String @id @default(uuid()) @db.Uuid
+  documentId String @unique @db.Uuid
+
+  /// PHI cifrado
+  title String
+  documentDate DateTime?
+  /// PHI cifrado
+  providerName String?
+  /// PHI cifrado
+  clinicName String?
+  /// PHI cifrado
+  patientName String?
+  /// PHI cifrado (JSON serializado con medicamentos, diagnósticos, alergias y laboratorio)
+  extractedData String
+  /// PHI cifrado
+  rawText String
+  /// PHI cifrado
+  summary             String
+  confidence          Float
+  requiresHumanReview Boolean  @default(true)
+  detectedWarnings    String[]
+  engine              String   @default("DETERMINISTIC")
+
+  createdAt DateTime @default(now())
+
+  document MedicalDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+}
+
+/* ==========================================================================
+   Línea de tiempo
+   ========================================================================== */
+
+enum TimelineEventType {
+  CONSULTATION
+  DIAGNOSIS
+  PRESCRIPTION
+  MEDICATION_STARTED
+  MEDICATION_STOPPED
+  ALLERGY
+  LAB_RESULT
+  SURGERY
+  HOSPITALIZATION
+  VACCINATION
+  DOCUMENT
+  ALERT
+  PERSONAL_NOTE
+  MEDICAL_OBSERVATION
+}
+
+model MedicalTimelineEvent {
+  id        String @id @default(uuid()) @db.Uuid
+  patientId String @db.Uuid
+
+  eventType TimelineEventType
+  /// PHI cifrado
+  title String
+  /// PHI cifrado
+  summary   String
+  eventDate DateTime
+  /// PHI cifrado
+  providerName String?
+  /// PHI cifrado
+  clinicName String?
+  /// Identificadores de eventos relacionados (una receta y su alerta).
+  relatedEventIds String[]
+  /// PHI cifrado (JSON)
+  metadata String?
+
+  source     RecordSource
+  sourceId   String?
+  verified   VerificationState @default(UNVERIFIED)
+  confidence Float?
+  createdBy  String?
+  reviewedBy String?
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  patient PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId])
+  @@index([patientId, eventDate])
+  @@index([patientId, eventType])
+}
+
+/* ==========================================================================
+   Modo Consulta
+   ========================================================================== */
+
+enum ConsultationStatus {
+  IDLE
+  RECORDING
+  PAUSED
+  ANALYZING
+  FINISHED
+  DISCARDED
+}
+
+enum RetentionPolicy {
+  SUMMARY_ONLY
+  TRANSCRIPT_AND_SUMMARY
+  AUDIO_TRANSCRIPT_AND_SUMMARY
+}
+
+model ConsultationSession {
+  id        String @id @default(uuid()) @db.Uuid
+  patientId String @db.Uuid
+
+  status ConsultationStatus @default(IDLE)
+
+  /// El consentimiento se guarda con el texto exacto que se mostró.
+  consentGranted   Boolean         @default(false)
+  consentGrantedAt DateTime?
+  consentNotice    String?
+  retention        RetentionPolicy @default(SUMMARY_ONLY)
+
+  startedAt  DateTime  @default(now())
+  endedAt    DateTime?
+  durationMs Int       @default(0)
+  inputMode  String    @default("MICROPHONE")
+
+  /// PHI cifrado
+  reasonForVisit String?
+  /// PHI cifrado
+  providerName String?
+  /// PHI cifrado
+  clinicName String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  patient   PatientProfile                @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  chunks    ConsultationTranscriptChunk[]
+  summary   ConsultationSummary?
+  alerts    MedicalSafetyAlert[]
+  questions SuggestedQuestion[]
+
+  @@index([patientId])
+  @@index([patientId, startedAt])
+}
+
+model ConsultationTranscriptChunk {
+  id        String @id @default(uuid()) @db.Uuid
+  sessionId String @db.Uuid
+
+  speaker String
+  /// PHI cifrado
+  text         String
+  timestamp    Int
+  editedByUser Boolean @default(false)
+
+  createdAt DateTime @default(now())
+
+  session ConsultationSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@index([sessionId, timestamp])
+}
+
+model ConsultationSummary {
+  id        String @id @default(uuid()) @db.Uuid
+  sessionId String @unique @db.Uuid
+
+  /// PHI cifrado (JSON con motivo, síntomas, diagnóstico, medicamentos e instrucciones)
+  content         String
+  generatedAt     DateTime @default(now())
+  addedToTimeline Boolean  @default(false)
+  engine          String   @default("DETERMINISTIC")
+
+  session ConsultationSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+}
+
+model SuggestedQuestion {
+  id        String @id @default(uuid()) @db.Uuid
+  sessionId String @db.Uuid
+
+  /// PHI cifrado
+  text String
+  /// PHI cifrado
+  rationale String
+  priority  Int     @default(5)
+  asked     Boolean @default(false)
+
+  createdAt DateTime @default(now())
+
+  session ConsultationSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+}
+
+/* ==========================================================================
+   Alertas
+   ========================================================================== */
+
+enum AlertSeverity {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum AlertAcknowledgementState {
+  PENDING
+  ACKNOWLEDGED
+  DISMISSED
+  CONFIRMED_WITH_DOCTOR
+}
+
+model MedicalSafetyAlert {
+  id        String  @id @default(uuid()) @db.Uuid
+  patientId String  @db.Uuid
+  sessionId String? @db.Uuid
+
+  type         String
+  severity     AlertSeverity
+  intervention String        @default("INFORMATION")
+  /// PHI cifrado
+  title String
+  /// PHI cifrado
+  description String
+  /// PHI cifrado (JSON con las evidencias y sus fragmentos literales)
+  evidence String
+  /// PHI cifrado
+  recommendedAction String
+  disclaimer        String
+  /// `true` si la produjo el motor local de reglas.
+  deterministic     Boolean @default(true)
+
+  acknowledgementState AlertAcknowledgementState @default(PENDING)
+  acknowledgedAt       DateTime?
+  /// PHI cifrado
+  acknowledgementNote String?
+
+  detectedAt DateTime @default(now())
+
+  patient PatientProfile       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  session ConsultationSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  @@index([patientId])
+  @@index([patientId, acknowledgementState])
+  @@index([sessionId])
+}
+
+/* ==========================================================================
+   Emergencias
+   ========================================================================== */
+
+model EmergencyAccessToken {
+  id        String @id @default(uuid()) @db.Uuid
+  patientId String @db.Uuid
+
+  /// Solo el hash. El token en claro vive únicamente en el QR del paciente.
+  tokenHash String  @unique
+  /// Prefijo corto y no secreto, para que el paciente reconozca cuál es cuál.
+  label     String?
+
+  active    Boolean   @default(true)
+  revokedAt DateTime?
+  expiresAt DateTime?
+
+  /// Qué se expone al escanear. El paciente lo controla campo a campo.
+  showPhoto           Boolean @default(true)
+  showConditions      Boolean @default(true)
+  showMedications     Boolean @default(true)
+  showPrimaryContact  Boolean @default(true)
+  showInsurance       Boolean @default(true)
+  showPreferredHospital Boolean @default(true)
+
+  scanCount  Int       @default(0)
+  lastScanAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  patient  PatientProfile     @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  sessions EmergencySession[]
+
+  @@index([patientId])
+  @@index([tokenHash])
+}
+
+enum TriagePriority {
+  RED
+  ORANGE
+  YELLOW
+  GREEN
+}
+
+model EmergencySession {
+  id        String @id @default(uuid()) @db.Uuid
+  patientId String @db.Uuid
+  tokenId   String @db.Uuid
+
+  startedAt DateTime  @default(now())
+  endedAt   DateTime?
+
+  /// Seudonimizados: permiten detectar abuso sin registrar quién auxilió a quién.
+  ipHash              String
+  userAgentHash       String
+  approximateLocation String?
+
+  patient       PatientProfile       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  token         EmergencyAccessToken @relation(fields: [tokenId], references: [id], onDelete: Cascade)
+  assessment    EmergencyAssessment?
+  triage        TriageResult?
+  timeline      EmergencyTimelineEvent[]
+  contactAlerts ContactAlert[]
+
+  @@index([patientId])
+  @@index([tokenId])
+  @@index([startedAt])
+}
+
+model EmergencyAssessment {
+  id        String @id @default(uuid()) @db.Uuid
+  sessionId String @unique @db.Uuid
+
+  incidentType String
+  /// PHI cifrado (JSON con todas las observaciones)
+  observations String
+  recordedAt   DateTime @default(now())
+
+  session EmergencySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+}
+
+model TriageResult {
+  id        String @id @default(uuid()) @db.Uuid
+  sessionId String @unique @db.Uuid
+
+  priority TriagePriority
+  title    String
+  /// PHI cifrado (JSON con resumen, riesgos, acciones e instrucciones habladas)
+  content        String
+  confidence     Float
+  /// Reglas disparadas: hace auditable cada decisión de prioridad.
+  triggeredRules String[]
+  engine         String         @default("DETERMINISTIC")
+  generatedAt    DateTime       @default(now())
+
+  session EmergencySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+}
+
+model EmergencyTimelineEvent {
+  id        String @id @default(uuid()) @db.Uuid
+  sessionId String @db.Uuid
+
+  type        String
+  title       String
+  description String?
+  /// PHI cifrado (JSON)
+  metadata  String?
+  timestamp DateTime @default(now())
+
+  session EmergencySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@index([sessionId, timestamp])
+}
+
+model ContactAlert {
+  id        String  @id @default(uuid()) @db.Uuid
+  sessionId String  @db.Uuid
+  contactId String? @db.Uuid
+
+  channel String
+  state   String  @default("PREPARING")
+  /// `true` mientras el canal no esté contratado. La interfaz lo dice sin disimular.
+  simulated     Boolean @default(true)
+  failureReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  session EmergencySession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  contact EmergencyContact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
+
+  @@index([sessionId])
+}
+
+/* ==========================================================================
+   Observaciones profesionales
+   ========================================================================== */
+
+model MedicalObservation {
+  id             String @id @default(uuid()) @db.Uuid
+  patientId      String @db.Uuid
+  professionalId String @db.Uuid
+
+  /// PHI cifrado
+  content String
+  /// Marca un registro como verificado por un profesional.
+  verifiesRecordId   String?
+  verifiesRecordType String?
+
+  createdAt DateTime @default(now())
+
+  patient      PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  professional User           @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+
+  @@index([patientId])
+  @@index([professionalId])
+}
+
+/* ==========================================================================
+   Auditoría y control de abuso
+   ========================================================================== */
+
+enum AuditAction {
+  LOGIN_SUCCESS
+  LOGIN_FAILURE
+  LOGOUT
+  PASSWORD_CHANGED
+  PASSKEY_REGISTERED
+  PASSKEY_REMOVED
+  PROFILE_VIEWED
+  PROFILE_UPDATED
+  DOCUMENT_UPLOADED
+  DOCUMENT_VIEWED
+  DOCUMENT_DELETED
+  CONSULTATION_STARTED
+  CONSULTATION_ENDED
+  CONSULTATION_DELETED
+  EMERGENCY_QR_GENERATED
+  EMERGENCY_QR_REVOKED
+  EMERGENCY_PROFILE_ACCESSED
+  EMERGENCY_TRIAGE_GENERATED
+  MEDICAL_PANEL_ACCESSED
+  CONTACT_ALERTED
+  DATA_EXPORTED
+  DATA_DELETED
+  RATE_LIMIT_TRIGGERED
+  SUSPICIOUS_REQUEST_BLOCKED
+}
+
+/// Registro de accesos encadenado por hash.
+///
+/// Cada fila incluye el hash de la anterior. Alterar o borrar un registro
+/// rompe la cadena y se detecta al verificarla. No impide la manipulación,
+/// pero la hace evidente — que es lo que se le pide a una auditoría.
+model AccessAuditLog {
+  id       String  @id @default(uuid()) @db.Uuid
+  userId   String? @db.Uuid
+  patientId String? @db.Uuid
+
+  action   AuditAction
+  resource String?
+  /// Seudonimizados
+  ipHash        String?
+  userAgentHash String?
+  /// Detalles no identificativos (contadores, motivos, tipos de recurso).
+  details String?
+
+  /// Encadenado
+  previousHash String?
+  entryHash    String  @unique
+
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([patientId])
+  @@index([createdAt])
+  @@index([action, createdAt])
+}
+
+/// Ventana deslizante para el control de frecuencia (capa 2).
+model RateLimitBucket {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Identificador de la ventana: "<ámbito>:<sujeto seudonimizado>"
+  key       String
+  windowStart DateTime
+  count     Int      @default(0)
+
+  /// Bloqueo progresivo cuando se supera el límite de forma repetida.
+  blockedUntil DateTime?
+  strikes      Int       @default(0)
+
+  updatedAt DateTime @updatedAt
+
+  @@unique([key, windowStart])
+  @@index([key])
+  @@index([windowStart])
+  @@index([blockedUntil])
+}

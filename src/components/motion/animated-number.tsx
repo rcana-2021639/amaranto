@@ -26,20 +26,22 @@ export function AnimatedNumber({
   const ref = useRef<HTMLSpanElement>(null);
   const inView = useInView(ref, { once: true, margin: "-10% 0px" });
   const reduced = useReducedMotion();
-  const [display, setDisplay] = useState(reduced ? value : 0);
+  const [animatedValue, setAnimatedValue] = useState(0);
 
   useEffect(() => {
-    if (!inView || reduced) {
-      if (reduced) setDisplay(value);
-      return;
-    }
+    if (!inView || reduced) return;
     const controls = animate(0, value, {
       duration,
       ease: [0.16, 1, 0.3, 1],
-      onUpdate: (latest) => setDisplay(latest),
+      onUpdate: setAnimatedValue,
     });
     return () => controls.stop();
   }, [inView, value, duration, reduced]);
+
+  // Con movimiento reducido se muestra el valor final directamente, en lugar
+  // de escribirlo en el estado desde el efecto: es un valor derivado, no una
+  // animación, y así no provoca un renderizado en cascada.
+  const display = reduced ? value : animatedValue;
 
   return (
     <span ref={ref} className={cn("tabular-nums", className)} data-numeric>

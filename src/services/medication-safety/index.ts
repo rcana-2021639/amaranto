@@ -5,7 +5,6 @@ import {
   getFamilyById,
   normalizeConditionName,
   normalizeDrugName,
-  type DrugMatch,
   type InteractionSeverity,
 } from "@/lib/medical/drug-catalog";
 import type {

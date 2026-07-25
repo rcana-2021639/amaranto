@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# La plantilla de entorno SÍ se versiona: documenta qué hay que configurar.
+!.env.example
+
+# Cliente de Prisma: se regenera en cada build (`npm run build`).
+/src/generated
