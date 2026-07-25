@@ -1,0 +1,715 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ==========================================================================
+   AMARANTO · Sistema de diseño "Amatista Clínica"
+   --------------------------------------------------------------------------
+   Principios:
+   1. El violeta vive en la LUZ (acentos, bordes, glows), no en el ruido.
+      Los fondos son neutros teñidos (croma <= 0.03) para no fatigar la vista.
+   2. Todo texto cumple WCAG AA como mínimo; el texto principal alcanza AAA.
+   3. La escala semántica (crítico/alto/medio/estable) mantiene su
+      reconocibilidad universal aunque esté armonizada con el violeta.
+   4. Ninguna animación toca layout: solo transform y opacity.
+   ========================================================================== */
+
+@theme inline {
+  /* --- Contrato shadcn/ui --- */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* --- Superficies extendidas --- */
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-border-strong: var(--border-strong);
+  --color-hairline: var(--hairline);
+
+  /* --- Texto --- */
+  --color-ink: var(--foreground);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+
+  /* --- Marca --- */
+  --color-amethyst: var(--amethyst);
+  --color-amethyst-soft: var(--amethyst-soft);
+  --color-amethyst-deep: var(--amethyst-deep);
+  --color-orchid: var(--orchid);
+  --color-orchid-soft: var(--orchid-soft);
+  --color-indigo: var(--indigo);
+  --color-indigo-soft: var(--indigo-soft);
+
+  /* --- Escala semántica clínica --- */
+  --color-critical: var(--critical);
+  --color-critical-soft: var(--critical-soft);
+  --color-critical-bg: var(--critical-bg);
+  --color-high: var(--high);
+  --color-high-soft: var(--high-soft);
+  --color-high-bg: var(--high-bg);
+  --color-medium: var(--medium);
+  --color-medium-soft: var(--medium-soft);
+  --color-medium-bg: var(--medium-bg);
+  --color-stable: var(--stable);
+  --color-stable-soft: var(--stable-soft);
+  --color-stable-bg: var(--stable-bg);
+  --color-stable-strong: var(--stable-strong);
+  --color-high-strong: var(--high-strong);
+  --color-info: var(--indigo);
+  --color-info-soft: var(--indigo-soft);
+
+  /* --- Triage (deben ser inconfundibles) --- */
+  --color-triage-red: var(--triage-red);
+  --color-triage-orange: var(--triage-orange);
+  --color-triage-yellow: var(--triage-yellow);
+  --color-triage-green: var(--triage-green);
+
+  /* --- Gráficas --- */
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  /* --- Tipografía --- */
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-sora), var(--font-jakarta), ui-sans-serif, sans-serif;
+  --font-serif: var(--font-instrument), ui-serif, Georgia, serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
+  --font-heading: var(--font-sora), var(--font-jakarta), ui-sans-serif, sans-serif;
+
+  /* --- Radios --- */
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: calc(var(--radius) * 0.75);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.35);
+  --radius-2xl: calc(var(--radius) * 1.75);
+  --radius-3xl: calc(var(--radius) * 2.25);
+  --radius-4xl: calc(var(--radius) * 3);
+
+  /* --- Sombras: profundas y teñidas de violeta, nunca grises --- */
+  --shadow-glow-sm: 0 0 0 1px var(--amethyst-ring), 0 2px 12px -2px var(--amethyst-shadow);
+  --shadow-glow: 0 0 0 1px var(--amethyst-ring), 0 8px 32px -8px var(--amethyst-shadow);
+  --shadow-lift: 0 1px 2px -1px oklch(0 0 0 / 0.4), 0 12px 32px -12px oklch(0 0 0 / 0.55);
+  --shadow-float: 0 2px 4px -2px oklch(0 0 0 / 0.35), 0 24px 56px -20px oklch(0 0 0 / 0.6);
+
+  /* --- Curvas de animación --- */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-in-out-soft: cubic-bezier(0.65, 0, 0.35, 1);
+
+  --animate-aurora: aurora 34s var(--ease-in-out-soft) infinite;
+  --animate-breathe: breathe 5.5s var(--ease-in-out-soft) infinite;
+  --animate-shimmer: shimmer 2.4s linear infinite;
+  --animate-pulse-ring: pulse-ring 2.4s var(--ease-out-expo) infinite;
+  --animate-rise: rise 0.6s var(--ease-out-expo) both;
+  --animate-marquee: marquee 42s linear infinite;
+}
+
+/* ==========================================================================
+   TEMA OSCURO (por defecto)
+   ========================================================================== */
+:root,
+.dark {
+  color-scheme: dark;
+
+  /* El negro puro contra un violeta vivo deslumbra. Levantamos la base y le
+     damos croma suficiente para que el matiz se lea: descansa la vista sin
+     perder profundidad. */
+  --background: oklch(0.176 0.032 302);
+  --foreground: oklch(0.972 0.008 302);
+
+  --surface: oklch(0.216 0.034 302);
+  --surface-2: oklch(0.256 0.036 302);
+  --surface-3: oklch(0.296 0.038 302);
+
+  --card: oklch(0.216 0.034 302);
+  --card-foreground: oklch(0.972 0.008 302);
+  --popover: oklch(0.232 0.035 302);
+  --popover-foreground: oklch(0.972 0.008 302);
+
+  --ink-2: oklch(0.796 0.031 300);
+  --ink-3: oklch(0.675 0.036 300);
+
+  --border: oklch(0.328 0.036 302);
+  /* border-strong e input delimitan controles: WCAG 1.4.11 exige 3:1 contra
+     el fondo. Su claridad no es una decisión estética. */
+  --border-strong: oklch(0.508 0.058 302);
+  --hairline: oklch(0.972 0.008 302 / 0.08);
+  --input: oklch(0.522 0.054 302);
+  --ring: oklch(0.66 0.2 300);
+
+  --primary: oklch(0.585 0.235 300);
+  --primary-foreground: oklch(0.99 0.004 300);
+  --secondary: oklch(0.278 0.036 302);
+  --secondary-foreground: oklch(0.955 0.012 302);
+  --muted: oklch(0.256 0.036 302);
+  --muted-foreground: oklch(0.7 0.034 300);
+  --accent: oklch(0.31 0.05 302);
+  --accent-foreground: oklch(0.965 0.012 302);
+
+  --amethyst: oklch(0.62 0.238 300);
+  --amethyst-soft: oklch(0.795 0.145 300);
+  --amethyst-deep: oklch(0.4 0.2 300);
+  --amethyst-ring: oklch(0.62 0.238 300 / 0.32);
+  --amethyst-shadow: oklch(0.5 0.24 300 / 0.4);
+
+  --orchid: oklch(0.665 0.225 328);
+  --orchid-soft: oklch(0.815 0.135 328);
+  --indigo: oklch(0.645 0.18 268);
+  --indigo-soft: oklch(0.805 0.115 268);
+
+  --destructive: oklch(0.585 0.225 18);
+  --destructive-foreground: oklch(0.99 0.004 18);
+
+  /* Estos dos llevan texto blanco encima en botones de emergencia:
+     su luminosidad está fijada para superar 4.5:1, no por gusto estético. */
+  --critical: oklch(0.567 0.222 18);
+  --critical-soft: oklch(0.775 0.155 18);
+  --critical-bg: oklch(0.34 0.115 18);
+  --high: oklch(0.665 0.175 48);
+  --high-soft: oklch(0.815 0.135 55);
+  --high-bg: oklch(0.35 0.09 48);
+  --medium: oklch(0.79 0.152 88);
+  --medium-soft: oklch(0.865 0.13 90);
+  --medium-bg: oklch(0.36 0.075 88);
+  --stable: oklch(0.715 0.148 166);
+  --stable-soft: oklch(0.822 0.12 168);
+  --stable-bg: oklch(0.33 0.075 166);
+  /* Variantes "strong": el verde y el naranja vivos son perfectos como
+     indicador, pero no soportan texto blanco encima. Estas sí. */
+  --stable-strong: oklch(0.492 0.128 165);
+  --high-strong: oklch(0.518 0.152 42);
+
+  --triage-red: oklch(0.562 0.228 22);
+  --triage-orange: oklch(0.7 0.185 55);
+  --triage-yellow: oklch(0.828 0.16 92);
+  --triage-green: oklch(0.715 0.155 158);
+
+  --chart-1: oklch(0.62 0.238 300);
+  --chart-2: oklch(0.665 0.225 328);
+  --chart-3: oklch(0.645 0.18 268);
+  --chart-4: oklch(0.715 0.148 166);
+  --chart-5: oklch(0.79 0.152 88);
+
+  --sidebar: oklch(0.202 0.033 302);
+  --sidebar-foreground: oklch(0.955 0.012 302);
+  --sidebar-primary: oklch(0.62 0.238 300);
+  --sidebar-primary-foreground: oklch(0.99 0.004 300);
+  --sidebar-accent: oklch(0.278 0.036 302);
+  --sidebar-accent-foreground: oklch(0.965 0.012 302);
+  --sidebar-border: oklch(0.318 0.036 302);
+  --sidebar-ring: oklch(0.66 0.2 300);
+
+  --radius: 0.875rem;
+
+  /* Telón de fondo aurora (radiales estáticos, sin coste de repintado) */
+  --aurora-1: oklch(0.62 0.238 300 / 0.22);
+  --aurora-2: oklch(0.665 0.225 328 / 0.16);
+  --aurora-3: oklch(0.645 0.18 268 / 0.15);
+}
+
+/* ==========================================================================
+   TEMA CLARO — mismo idioma cromático, no una simple inversión
+   ========================================================================== */
+.light {
+  color-scheme: light;
+
+  --background: oklch(0.984 0.006 300);
+  --foreground: oklch(0.216 0.038 300);
+
+  --surface: oklch(1 0 0);
+  --surface-2: oklch(0.963 0.012 300);
+  --surface-3: oklch(0.936 0.019 300);
+
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.216 0.038 300);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.216 0.038 300);
+
+  --ink-2: oklch(0.432 0.042 300);
+  --ink-3: oklch(0.515 0.04 300);
+
+  --border: oklch(0.902 0.019 300);
+  /* En claro estos dos deben oscurecerse bastante para alcanzar 3:1 contra
+     el blanco. Un borde de input que no se distingue no es un input. */
+  --border-strong: oklch(0.625 0.05 300);
+  --hairline: oklch(0.216 0.038 300 / 0.08);
+  --input: oklch(0.618 0.046 300);
+  --ring: oklch(0.5 0.225 300);
+
+  --primary: oklch(0.5 0.225 300);
+  --primary-foreground: oklch(0.995 0.003 300);
+  --secondary: oklch(0.952 0.016 300);
+  --secondary-foreground: oklch(0.276 0.048 300);
+  --muted: oklch(0.958 0.013 300);
+  --muted-foreground: oklch(0.518 0.04 300);
+  --accent: oklch(0.938 0.028 300);
+  --accent-foreground: oklch(0.276 0.048 300);
+
+  --amethyst: oklch(0.5 0.225 300);
+  --amethyst-soft: oklch(0.42 0.2 300);
+  --amethyst-deep: oklch(0.33 0.16 300);
+  --amethyst-ring: oklch(0.5 0.225 300 / 0.22);
+  --amethyst-shadow: oklch(0.5 0.22 300 / 0.22);
+
+  --orchid: oklch(0.53 0.21 328);
+  --orchid-soft: oklch(0.44 0.185 328);
+  --indigo: oklch(0.48 0.19 268);
+  --indigo-soft: oklch(0.4 0.16 268);
+
+  --destructive: oklch(0.51 0.212 20);
+  --destructive-foreground: oklch(0.995 0.003 20);
+
+  --critical: oklch(0.51 0.215 20);
+  --critical-soft: oklch(0.43 0.185 20);
+  --critical-bg: oklch(0.955 0.035 20);
+  --high: oklch(0.545 0.155 45);
+  --high-soft: oklch(0.455 0.135 45);
+  --high-bg: oklch(0.962 0.032 55);
+  --medium: oklch(0.575 0.132 75);
+  --medium-soft: oklch(0.478 0.115 75);
+  --medium-bg: oklch(0.968 0.042 90);
+  --stable: oklch(0.505 0.128 165);
+  --stable-soft: oklch(0.425 0.11 165);
+  --stable-bg: oklch(0.955 0.038 166);
+  --stable-strong: oklch(0.462 0.122 165);
+  --high-strong: oklch(0.5 0.148 42);
+
+  --triage-red: oklch(0.512 0.222 22);
+  --triage-orange: oklch(0.578 0.172 48);
+  --triage-yellow: oklch(0.628 0.152 82);
+  --triage-green: oklch(0.508 0.138 158);
+
+  --chart-1: oklch(0.5 0.225 300);
+  --chart-2: oklch(0.53 0.21 328);
+  --chart-3: oklch(0.48 0.19 268);
+  --chart-4: oklch(0.505 0.128 165);
+  --chart-5: oklch(0.575 0.132 75);
+
+  --sidebar: oklch(0.972 0.011 300);
+  --sidebar-foreground: oklch(0.216 0.038 300);
+  --sidebar-primary: oklch(0.5 0.225 300);
+  --sidebar-primary-foreground: oklch(0.995 0.003 300);
+  --sidebar-accent: oklch(0.938 0.028 300);
+  --sidebar-accent-foreground: oklch(0.276 0.048 300);
+  --sidebar-border: oklch(0.902 0.019 300);
+  --sidebar-ring: oklch(0.5 0.225 300);
+
+  --aurora-1: oklch(0.62 0.238 300 / 0.13);
+  --aurora-2: oklch(0.665 0.225 328 / 0.1);
+  --aurora-3: oklch(0.645 0.18 268 / 0.09);
+}
+
+/* ==========================================================================
+   BASE
+   ========================================================================== */
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    @apply font-sans;
+    -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
+    /* Evita el salto horizontal en móvil con elementos decorativos */
+    overflow-x: clip;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
+    text-rendering: optimizeLegibility;
+    overflow-x: clip;
+  }
+
+  /* Tipografía de titulares */
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-display tracking-tight;
+    font-feature-settings: "ss01", "ss02";
+  }
+
+  /* Foco visible, coherente y nunca chillón */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
+
+  /* Selección teñida de amatista */
+  ::selection {
+    background: var(--amethyst);
+    color: var(--primary-foreground);
+  }
+
+  /* Scrollbar discreta y del sistema cromático */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 999px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--amethyst);
+    background-clip: content-box;
+  }
+
+  /* Números tabulares en todo dato clínico */
+  [data-numeric],
+  time,
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ==========================================================================
+   UTILIDADES DE COMPOSICIÓN
+   ========================================================================== */
+@layer utilities {
+  /* --- Superficie de cristal: usada con moderación --- */
+  .glass {
+    background: color-mix(in oklab, var(--surface) 72%, transparent);
+    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    border: 1px solid var(--hairline);
+  }
+
+  .glass-strong {
+    background: color-mix(in oklab, var(--surface) 88%, transparent);
+    backdrop-filter: blur(28px) saturate(180%);
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    border: 1px solid var(--hairline);
+  }
+
+  /* --- Borde con degradado (truco de doble fondo, sin pseudo-elemento) --- */
+  .border-gradient {
+    border: 1px solid transparent;
+    background:
+      linear-gradient(var(--surface), var(--surface)) padding-box,
+      linear-gradient(135deg, var(--amethyst), var(--orchid) 45%, transparent 75%) border-box;
+  }
+
+  .border-gradient-critical {
+    border: 1px solid transparent;
+    background:
+      linear-gradient(var(--surface), var(--surface)) padding-box,
+      linear-gradient(135deg, var(--critical), var(--high) 60%, transparent 90%) border-box;
+  }
+
+  /* --- Texto con degradado --- */
+  .text-gradient {
+    background: linear-gradient(
+      120deg,
+      var(--foreground) 0%,
+      var(--amethyst-soft) 45%,
+      var(--orchid-soft) 100%
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    /* Descendentes (g, y, p) no se recortan */
+    padding-bottom: 0.08em;
+  }
+
+  .text-gradient-brand {
+    background: linear-gradient(110deg, var(--amethyst-soft), var(--orchid-soft) 70%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    padding-bottom: 0.08em;
+  }
+
+  /* --- Telón aurora: capa fija, solo transform --- */
+  .aurora-backdrop {
+    position: fixed;
+    inset: -20%;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(42rem 42rem at 18% 12%, var(--aurora-1), transparent 62%),
+      radial-gradient(38rem 38rem at 82% 8%, var(--aurora-2), transparent 60%),
+      radial-gradient(46rem 46rem at 62% 88%, var(--aurora-3), transparent 64%);
+    filter: blur(28px);
+    will-change: transform;
+    transform: translateZ(0);
+  }
+
+  /* --- Grano: una sola capa, sin repintado --- */
+  .grain::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0.035;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  /* --- Trama de rejilla clínica --- */
+  .grid-lines {
+    background-image:
+      linear-gradient(to right, var(--hairline) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--hairline) 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: radial-gradient(ellipse 100% 60% at 50% 0%, black 20%, transparent 75%);
+  }
+
+  /* --- Resplandor de acento reutilizable --- */
+  .glow-amethyst {
+    box-shadow:
+      0 0 0 1px var(--amethyst-ring),
+      0 8px 40px -12px var(--amethyst-shadow);
+  }
+
+  .glow-critical {
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--critical) 40%, transparent),
+      0 8px 40px -12px color-mix(in oklab, var(--critical) 45%, transparent);
+  }
+
+  /* --- Presión física en cualquier control --- */
+  .press {
+    transition: transform 0.16s var(--ease-spring);
+  }
+  .press:active {
+    transform: scale(0.97);
+  }
+
+  /* --- Elevación al pasar el puntero --- */
+  .lift {
+    transition:
+      transform 0.32s var(--ease-out-expo),
+      box-shadow 0.32s var(--ease-out-expo);
+    will-change: transform;
+  }
+  @media (hover: hover) {
+    .lift:hover {
+      transform: translateY(-4px);
+      box-shadow: var(--shadow-float);
+    }
+  }
+
+  /* --- Barrido de brillo (para botones primarios) --- */
+  .sheen {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+  }
+  .sheen::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(
+      100deg,
+      transparent 20%,
+      oklch(1 0 0 / 0.22) 45%,
+      transparent 70%
+    );
+    transform: translateX(-110%);
+    transition: transform 0.85s var(--ease-out-expo);
+  }
+  @media (hover: hover) {
+    .sheen:hover::before {
+      transform: translateX(110%);
+    }
+  }
+
+  /* --- Área táctil mínima accesible (44px) --- */
+  .touch-target {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  /* --- Ocultar visualmente sin ocultar a lectores de pantalla --- */
+  .sr-only-focusable:not(:focus):not(:focus-within) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border-width: 0;
+  }
+
+  /* --- Equilibrio tipográfico --- */
+  .text-balance {
+    text-wrap: balance;
+  }
+  .text-pretty {
+    text-wrap: pretty;
+  }
+
+  /* --- Respeto del área segura en móvil (notch / barra gestual) --- */
+  .safe-bottom {
+    padding-bottom: max(env(safe-area-inset-bottom), 0.5rem);
+  }
+  .safe-top {
+    padding-top: max(env(safe-area-inset-top), 0rem);
+  }
+}
+
+/* ==========================================================================
+   FOTOGRAMAS CLAVE — todos sobre transform/opacity
+   ========================================================================== */
+@keyframes aurora {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(3%, -2%, 0) scale(1.08);
+  }
+  66% {
+    transform: translate3d(-2.5%, 2.5%, 0) scale(1.04);
+  }
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.7;
+  }
+  70% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: translate3d(0, 16px, 0);
+    opacity: 0;
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* ==========================================================================
+   ACCESIBILIDAD — movimiento reducido y alto contraste
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .aurora-backdrop {
+    animation: none !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root,
+  .dark {
+    --border: oklch(0.48 0.05 302);
+    --border-strong: oklch(0.62 0.07 302);
+    --ink-2: oklch(0.88 0.02 300);
+    --ink-3: oklch(0.76 0.03 300);
+  }
+  .light {
+    --border: oklch(0.74 0.04 300);
+    --border-strong: oklch(0.58 0.06 300);
+    --ink-2: oklch(0.32 0.05 300);
+    --ink-3: oklch(0.4 0.05 300);
+  }
+}
+
+/* Impresión: la tarjeta médica y el QR deben salir legibles en papel */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  .aurora-backdrop,
+  .grain::after {
+    display: none !important;
+  }
+  body {
+    background: white !important;
+    color: black !important;
+  }
+}
